@@ -142,4 +142,60 @@ describe("Tests states of the assert engine", function()
     assert.is_equal(1, c2)
   end)
 
+  it("checks elements that were replaced several times to be reversed", function()
+    local original = function() return "original" end
+    local test = { f = original, g = original, h = original }
+
+    for _ = 1, 10 do
+      local snapshot = assert:snapshot()
+      stub(test, "f").returns(1)
+      stub(test, "f").returns(2)
+      spy.on(test, "g")
+      stub(test, "g")
+      spy.on(test, "g")
+      for _ = 1, 10 do stub(test, "h") end
+      assert.is_equal(2, test.f())
+
+      snapshot:revert()
+      assert.is_equal(original, test.f)
+      assert.is_equal(original, test.g)
+      assert.is_equal(original, test.h)
+    end
+  end)
+
+  it("checks elements replaced in nested snapshots to be reversed", function()
+    local original = function() end
+    local test = { f = original }
+    local snapshot1 = assert:snapshot()
+    stub(test, "f")
+    local outer = stub(test, "f")
+    local snapshot2 = assert:snapshot()
+    stub(test, "f")
+    stub(test, "f")
+
+    snapshot2:revert()
+    assert.is_equal(outer, test.f)
+    snapshot1:revert()
+    assert.is_equal(original, test.f)
+  end)
+
+  it("checks a formatter to be removed only from the newest snapshot", function()
+    local fmt = function(value)
+      if value == 123 then return "ok" end
+    end
+    local snapshot1 = assert:snapshot()
+    assert:add_formatter(fmt)
+    local snapshot2 = assert:snapshot()
+    assert:add_formatter(fmt)
+
+    assert:remove_formatter(fmt)
+    assert.are.equal(0, #snapshot2.formatters)
+    assert.are.equal(1, #snapshot1.formatters)
+    -- not in the newest one any more, so the next one is searched
+    assert:remove_formatter(fmt)
+    assert.are.equal(0, #snapshot1.formatters)
+
+    snapshot1:revert()
+  end)
+
 end)

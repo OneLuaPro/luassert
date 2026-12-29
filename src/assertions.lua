@@ -11,6 +11,9 @@ local astate = require ('luassert.state')
 local util = require ('luassert.util')
 local s = require('say')
 
+-- the error object that arrives for error(nil): nil, a string since Lua 5.5
+local _, nil_error = pcall(error, nil)
+
 local function format(val)
   return astate.format_argument(val) or tostring(val)
 end
@@ -233,8 +236,10 @@ local function error_matches(state, arguments, level)
   set_failure_message(state, failure_message)
 
   if ok then return not ok, retargs end
-  if err_actual == nil and pattern == nil then
-    return true, {}
+  if pattern == nil then
+    -- without a pattern only an error without an error object matches
+    if err_actual == nil_error then return true, {} end
+    return false, retargs
   end
 
   -- err_actual must be (convertible to) a string

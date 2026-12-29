@@ -45,6 +45,9 @@ assert.has_property("name", { name = "jack" })
 
 ```
 
+The name can consist of several words, joined by underscores. If the end of a name is registered too (`has_property` and
+`has_property_string`, or a built-in name such as `string`), the longest registered name is used.
+
 When writing your own assertions you can also use modifiers to set specific objects to work against. An example
 is the [`array` modifier](https://github.com/lunarmodules/luassert/blob/master/src/array.lua) with its
 accompanying `holes` assertion.
@@ -139,6 +142,8 @@ To be able to revert changes created by tests, inserting spies and stubs for exa
 1. spies and stubs
 1. parameters
 1. formatters
+
+Reverting a snapshot removes the spies and stubs in reverse order, so a function that was replaced several times is the original one again.
 
 Example:
 ```lua

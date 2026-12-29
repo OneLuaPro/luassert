@@ -59,7 +59,7 @@ describe("Tests dealing with spies", function()
       function() assert.spy(s).returned_with(5, 6) end,
       "Function never returned matching arguments.\n"
       .. "Returned %(last call if any%):\n"
-      .. "%(values list%) %(%(table: 0x%x+%) {\n"
+      .. "%(values list%) %(%(table: 0?x?%x+%) {\n"
       .. "  %[foo%] = {\n"
       .. "    %[bar%] = {\n"
       .. "      %[1%] = 'test' } } }.\n"
@@ -70,7 +70,7 @@ describe("Tests dealing with spies", function()
       function() assert.spy(s).returned_with(5, _) end,
       "Function never returned matching arguments.\n"
       .. "Returned %(last call if any%):\n"
-      .. "%(values list%) %(%(table: 0x%x+%) {\n"
+      .. "%(values list%) %(%(table: 0?x?%x+%) {\n"
       .. "  %[foo%] = {\n"
       .. "    %[bar%] = {\n"
       .. "      %[1%] = 'test' } } }.\n"
@@ -102,7 +102,7 @@ describe("Tests dealing with spies", function()
       function() assert.spy(s).was.called_with(5, 6) end,
       "Function was never called with matching arguments.\n"
       .. "Called with %(last call if any%):\n"
-      .. "%(values list%) %(%(table: 0x%x+%) {\n"
+      .. "%(values list%) %(%(table: 0?x?%x+%) {\n"
       .. "  %[foo%] = {\n"
       .. "    %[bar%] = {\n"
       .. "      %[1%] = 'test' } } }%)\n"
@@ -113,7 +113,7 @@ describe("Tests dealing with spies", function()
       function() assert.spy(s).was.called_with(5, _) end,
       "Function was never called with matching arguments.\n"
       .. "Called with %(last call if any%):\n"
-      .. "%(values list%) %(%(table: 0x%x+%) {\n"
+      .. "%(values list%) %(%(table: 0?x?%x+%) {\n"
       .. "  %[foo%] = {\n"
       .. "    %[bar%] = {\n"
       .. "      %[1%] = 'test' } } }%)\n"

@@ -58,6 +58,21 @@ describe("Tests dealing with mocks", function()
     assert(test.foo == test)
   end)
 
+  it("makes sure tables with cycles can be cleared and reverted", function()
+    local key = test.key
+    test.__index = test
+    test.sub = { parent = test, key = key }
+    mock(test)
+    test.key()
+    test.sub.key()
+    mock.clear(test)
+    assert.spy(test.key).was_not.called()
+    assert.spy(test.sub.key).was_not.called()
+    mock.revert(test)
+    assert.equal(key, test.key)
+    assert.equal(key, test.sub.key)
+  end)
+
   it("should try to show why called_with fails", function()
     mock(test)
     test.key()

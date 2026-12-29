@@ -1,5 +1,8 @@
 local tablex = require 'pl.tablex'
 
+-- the error object of error(nil): nil, a string since Lua 5.5
+local _, nil_error = pcall(error, nil)
+
 describe("Test Assertions", function()
   it("Tests backward compatible assert() functionality", function()
     local test = true
@@ -10,6 +13,16 @@ describe("Test Assertions", function()
     assert(one == test and two == message and three == third_arg and
            four == fourth_arg and five == nil,
            "Expected input values to be outputted as well when an assertion does not fail")
+  end)
+
+  it("Checks assert() returns exactly its arguments", function()
+    assert.returned_arguments(1, assert(true))
+    assert.returned_arguments(2, assert(true, nil))
+    assert.returned_arguments(5, assert(true, nil, nil, nil, nil))
+    local list = {}
+    table.insert(list, assert("value"))
+    assert.is_same({"value"}, list)
+    assert.has_error(function() assert() end)
   end)
 
   it("Checks assert() handles more than two return values", function()
@@ -492,6 +505,10 @@ describe("Test Assertions", function()
   it("Checks error_matches compares error strings with pattern", function()
     assert.error_matches(function() error() end, nil)
     assert.no_error_matches(function() end, nil)
+    assert.no_error_matches(function() error("string") end, nil)
+    assert.has_error(function()
+      assert.error_matches(function() error("string") end, nil)
+    end)
     assert.does_error_match(function() error(123) end, "^%d+$")
     assert.error.matches(function() error("string") end, "^%w+$")
     assert.matches.error(function() error("string") end, "str", nil, true)
@@ -579,7 +596,7 @@ describe("Test Assertions", function()
     assert.is_same({{}, {}}, {assert.has_error(function() error({}) end, {})})
     -- Lua 5.3+ returns a non-string error
     assert.is_same({_VERSION < "Lua 5.3" and '0' or 0, 0}, {assert.has_error(function() error(0) end, 0)})
-    assert.is_same({nil, nil}, {assert.has_error(function() error(nil) end, nil)})
+    assert.is_same({nil_error, nil}, {assert.has_error(function() error(nil) end, nil)})
     assert.is_same({nil, "string"}, {assert.has_no_error(function() end, "string")})
   end)
 

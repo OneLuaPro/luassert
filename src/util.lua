@@ -319,33 +319,27 @@ end
 function util.extract_keys(nspace, tokens)
   local namespace = require 'luassert.namespaces'
 
-  -- find valid keys by coalescing tokens as needed, starting from the end
+  -- find valid keys, starting from the end. A key can consist of several
+  -- tokens, the longest one that is registered wins.
   local keys = {}
-  local key = nil
-  local i = #tokens
-  while i > 0 do
-    local token = tokens[i]
-    key = key and (token .. '_' .. key) or token
-
-    -- find longest matching key in the given namespace
-    local longkey = i > 1 and (tokens[i-1] .. '_' .. key) or nil
-    while i > 1 and longkey and namespace[nspace][longkey] do
-      key = longkey
-      i = i - 1
-      token = tokens[i]
-      longkey = (token .. '_' .. key)
+  local last = #tokens
+  while last > 0 do
+    local key
+    local first = 1
+    while first <= last do
+      key = table.concat(tokens, '_', first, last)
+      if namespace.modifier[key] or namespace[nspace][key] then break end
+      first = first + 1
     end
 
-    if namespace.modifier[key] or namespace[nspace][key] then
-      table.insert(keys, 1, key)
-      key = nil
+    if first > last then
+      -- no key ends with this token, so we didn't recognize it
+      key = table.concat(tokens, '_', 1, last)
+      error("luassert: unknown modifier/" .. nspace .. ": '" .. key .."'", util.errorlevel(2))
     end
-    i = i - 1
-  end
 
-  -- if there's anything left we didn't recognize it
-  if key then
-    error("luassert: unknown modifier/" .. nspace .. ": '" .. key .."'", util.errorlevel(2))
+    table.insert(keys, 1, key)
+    last = first - 1
   end
 
   return keys

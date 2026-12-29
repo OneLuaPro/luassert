@@ -37,6 +37,17 @@ describe("Test Formatters", function()
     assert.is.same(assert:format({ -1/0, ["n"] = 1 })[1], "(number) -Inf")
   end)
 
+  if math.type then
+    it("Checks to see if large integers are serialized exactly", function()
+      assert.is.same("(number) 9007199254740993", assert:format({ 9007199254740993, n = 1 })[1])
+      assert.is.same("(number) 9223372036854775807", assert:format({ math.maxinteger, n = 1 })[1])
+      assert.is.same("(number) -9223372036854775808", assert:format({ math.mininteger, n = 1 })[1])
+      local t = { [math.maxinteger] = math.maxinteger - 1 }
+      assert.is.same("(" .. tostring(t) .. ") {\n  [9223372036854775807] = 9223372036854775806 }",
+        assert:format({ t, n = 1 })[1])
+    end)
+  end
+
   it("Checks to see if tables are recursively serialized", function()
     local t = {}
     assert.is.same(assert:format({ t, ["n"] = 1 })[1], "("..tostring(t)..") { }")

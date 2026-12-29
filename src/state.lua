@@ -7,7 +7,10 @@ local state_mt = {
   end
 }
 
-local spies_mt = { __mode = "kv" }
+local spies_mt = { __mode = "k" }
+
+-- number of the last registered spy, gives the order in which they are reverted
+local spycount = 0
 
 local nilvalue = {} -- unique ID to refer to nil values for parameters
 
@@ -38,8 +41,14 @@ state.revert = function(self)
   self.formatters = {}
   -- revert parameters in 'last'
   self.parameters = {}
-  -- revert spies/stubs in 'last'
-  for s,_ in pairs(self.spies) do
+  -- revert spies/stubs in 'last', the newest one first. If an element was
+  -- replaced more than once, only this order restores the original one.
+  local spies = {}
+  for s in pairs(self.spies) do
+    spies[#spies + 1] = s
+  end
+  table.sort(spies, function(a, b) return self.spies[a] > self.spies[b] end)
+  for _, s in ipairs(spies) do
     self.spies[s] = nil
     s:revert()
   end
@@ -75,7 +84,7 @@ state.remove_formatter = function(callback, s)
   for i, v in ipairs(s.formatters) do
     if v == callback then
       table.remove(s.formatters, i)
-      break
+      return
     end
   end
   -- wasn't found, so traverse up 1 state
@@ -119,7 +128,8 @@ end
 
 --  SPIES / STUBS
 state.add_spy = function(spy)
-  current.spies[spy] = true
+  spycount = spycount + 1
+  current.spies[spy] = spycount
 end
 
 state.snapshot()  -- create initial state

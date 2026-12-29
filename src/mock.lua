@@ -2,13 +2,17 @@
 local spy = require 'luassert.spy'
 local stub = require 'luassert.stub'
 
-local function mock_apply(object, action)
+local function mock_apply(object, action, visited)
   if type(object) ~= "table" then return end
   if spy.is_spy(object) then
     return object[action](object)
   end
+  -- handle recursive tables
+  visited = visited or {}
+  if visited[object] then return end
+  visited[object] = true
   for k,v in pairs(object) do
-    mock_apply(v, action)
+    mock_apply(v, action, visited)
   end
   return object
 end

@@ -163,12 +163,13 @@ obj = {
 
 local __meta = {
 
-  __call = function(self, bool, message, level, ...)
+  __call = function(self, ...)
+    local bool, message, level = ...
     if not bool then
       local err_level = (self:get_level(level) or 1) + 1
       error(message or "assertion failed!", err_level)
     end
-    return bool , message , level , ...
+    return ...
   end,
 
   __index = function(self, key)
