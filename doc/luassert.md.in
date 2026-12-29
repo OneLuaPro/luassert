@@ -1,0 +1,483 @@
+<!-- Source of luassert.html. CMake fills in the version from src/init.lua.
+     doc/luassert.lua compares the tables with the source code. -->
+
+`luassert` checks values in tests and explains in detail what is wrong. It also records function calls and replaces functions during a test. OneLuaPro contains version @LUASSERT_VERSION@ of [luassert](https://github.com/lunarmodules/luassert).
+
+The test program [busted](https://lunarmodules.github.io/busted/) loads the module itself. In its test files `assert`, `spy`, `stub`, `mock` and `match` are available without `require`:
+
+```lua
+describe("string functions", function()
+   it("change the case", function()
+      assert.are.equal("HELLO", ("hello"):upper())
+      assert.is_nil(("hello"):find("H"))
+   end)
+
+   it("refuse a wrong format", function()
+      assert.has_error(function() string.format("%d", "x") end)
+   end)
+end)
+```
+
+All other scripts load what they need:
+
+```lua
+local assert = require "luassert"
+local spy    = require "luassert.spy"
+local stub   = require "luassert.stub"
+local mock   = require "luassert.mock"
+local match  = require "luassert.match"
+
+assert.are.same({ 1, 2, { x = 3 } }, { 1, 2, { x = 3 } })
+```
+
+An assertion that is not fulfilled raises an error. Its message shows both values, and a star marks the way to the first difference:
+
+```text
+Expected objects to be the same.
+Passed in:
+(table: 000001E0B7E4C2A0) {
+  [1] = 1
+  [2] = 2
+ *[3] = {
+   *[x] = 4 } }
+Expected:
+(table: 000001E0B7E4C0E0) {
+  [1] = 1
+  [2] = 2
+ *[3] = {
+   *[x] = 3 } }
+```
+
+## Basics
+
+### Writing assertions
+
+An assertion is a name, such as `equal`, with words before it. The words are joined by a dot or an underscore, and capitals make no difference. These lines are the same:
+
+```lua
+assert.equal(4, 2 + 2)
+assert.are.equal(4, 2 + 2)
+assert.are_equal(4, 2 + 2)
+assert.is_equal(4, 2 + 2)
+```
+
+`not` or `no` turns an assertion into its opposite:
+
+```lua
+assert.is_not.equal(5, 2 + 2)
+assert.has_no.error(function() return 1 end)
+```
+
+Lua does not allow its keywords `true`, `false`, `nil`, `function` and `not` after a dot. Use an underscore or a capital:
+
+```lua
+assert.is_true(1 < 2)
+assert.is.True(1 < 2)
+assert.is_not_nil("text")
+assert.is.Not.Nil("text")
+```
+
+An unknown word is an error. But a line without an assertion checks nothing, for example `assert.is(false)`.
+
+### Order of the values
+
+The expected value comes first, then the value to check. The message shows the second one as "Passed in" and the first one as "Expected". If they are swapped, the result is right but the message is misleading.
+
+### Own messages
+
+Nearly all assertions take a message as an additional argument at the end. It is shown above the usual text:
+
+```lua
+local sum = 1 + 2
+assert.are.equal(3, sum, "the sum is wrong")
+```
+
+The modifier `message` does the same for each assertion, also for those without this argument:
+
+```lua
+assert.message("a path and a name").returned_arguments(2, "C:/", "a.txt")
+```
+
+### Results
+
+An assertion that is fulfilled returns its arguments. Some of them return something more useful, see the tables below:
+
+```lua
+local width, height = assert.matches("(%d+)x(%d+)", "640x480")
+print(width, height)                                 --> 640	480
+
+local message = assert.has_error(function() error("disk full") end)
+print(message)                                       --> disk full
+```
+
+### assert as a function
+
+`assert(value, message, ...)` works like the function of Lua: it raises an error if `value` is `nil` or `false`, and otherwise returns all its arguments. As third argument, `assert:level(n)` selects the function that the error message names, like the second argument of `error`:
+
+```lua
+local function checkName(name)
+   assert(name ~= "", "the name is empty", assert:level(2))
+end
+checkName("Anna")
+```
+
+## Assertions
+
+### Type and truth of a value
+
+| Assertion | Fulfilled if the value is |
+| --- | --- |
+| `assert.is_true(value)` | `true`, no other value |
+| `assert.is_false(value)` | `false`, not `nil` |
+| `assert.is_truthy(value)` | anything except `nil` and `false` |
+| `assert.is_falsy(value)` | `nil` or `false` |
+| `assert.is_nil(value)` | `nil` |
+| `assert.is_boolean(value)` | a boolean |
+| `assert.is_number(value)` | a number |
+| `assert.is_string(value)` | a string |
+| `assert.is_table(value)` | a table |
+| `assert.is_function(value)` | a function, not a table that can be called |
+| `assert.is_userdata(value)` | a userdata |
+| `assert.is_thread(value)` | a coroutine |
+
+### Comparing values
+
+| Assertion | Fulfilled if |
+| --- | --- |
+| `assert.are.equal(expected, value)`<br>`assert.equals(expected, value)` | both are equal with `==`. Two tables are only equal if they are the same object. |
+| `assert.are.same(expected, value)` | both are equal, or both are tables with the same content at every depth |
+| `assert.is.near(expected, value, tolerance)` | the numbers differ by `tolerance` at most |
+| `assert.matches(pattern, value [, init [, plain]])`<br>`assert.has_match(pattern, value)` | the string contains the pattern. `init` and `plain` are those of [`string.find`](https://www.lua.org/manual/5.5/manual.html#pdf-string.find). Returns the captures, or the whole match. |
+| `assert.is.unique(list [, message [, deep]])` | no value occurs twice in the table. With `true` for `deep`, tables with the same content are equal, too. |
+| `assert.array(list).has.holes([length])` | a value is `nil` between 1 and `length`, by default the largest index. Returns the index of the first hole. Mostly used as `has.no.holes()`. |
+
+`same` is the right choice for tables:
+
+```lua
+assert.are_not.equal({ 1, 2 }, { 1, 2 })     -- two objects
+assert.are.same({ 1, 2 }, { 1, 2 })          -- the same content
+
+assert.is.near(0.3, 0.1 + 0.2, 1e-9)
+assert.array({ "a", "b", "c" }).has.no.holes()
+```
+
+- It does not compare the metatables. Tables inside the two tables that share a metatable with `__eq` are compared with it.
+- If a field is missing in one table, but its `__index` returns the value, the field counts as equal.
+- Tables that are used as keys are only equal if they are the same object.
+
+### Errors and results of functions
+
+| Assertion | Fulfilled if |
+| --- | --- |
+| `assert.has_error(func [, expected])`<br>`assert.errors(func [, expected])` | the function raises an error. With `expected`, the error must be equal, or a table with the same content. Returns the error. |
+| `assert.error_matches(func, pattern [, init [, plain]])`<br>`assert.has.error_match(func, pattern)`<br>`assert.matches_error(func, pattern)`<br>`assert.match_error(func, pattern)` | the function raises an error whose text contains the pattern. Returns the captures, or the whole match. |
+| `assert.returned_arguments(n, ...)` | exactly `n` values follow |
+
+The function is called without arguments, so put a call with arguments into a function of its own:
+
+```lua
+local function open(name)
+   if name == "" then error("no file name") end
+   error({ code = 2, name = name })
+end
+
+assert.has_error(function() open("") end, "no file name")
+assert.has_error(function() open("a.txt") end, { code = 2, name = "a.txt" })
+assert.error_matches(function() open("") end, "^no %a+ name$")
+
+assert.returned_arguments(2, math.modf(3.5))
+```
+
+Lua puts the place of the error before the message, such as `test.lua:12: `. It is removed before the comparison. This also applies to a message that contains such a part itself, for example `line:12: ` in the error of a parser: everything up to there is removed. Use `error_matches` with the rest of the text.
+
+## Spies, stubs and mocks
+
+### Spies
+
+A spy records the calls of a function and passes them on. `spy.new(func)` creates one, `spy.on(table, key)` puts it in the place of a function in a table:
+
+```lua
+local printer = {}
+function printer.print(text, copies) return copies or 1 end
+
+local s = spy.on(printer, "print")
+printer.print("report.txt", 2)
+printer.print("letter.txt")
+
+assert.spy(s).was.called(2)
+assert.spy(s).was.called_with("report.txt", 2)
+assert.spy(s).was_not.called_with("photo.jpg")
+assert.spy(s).was.returned_with(1)
+
+s:revert()                                  -- the original function again
+```
+
+| Assertion | Fulfilled if |
+| --- | --- |
+| `assert.spy(s).was.called([n])` | the function was called `n` times, without `n` at least once |
+| `assert.spy(s).was.called_at_least(n)` | it was called `n` times or more |
+| `assert.spy(s).was.called_at_most(n)` | it was called `n` times or less |
+| `assert.spy(s).was.called_more_than(n)` | it was called more than `n` times |
+| `assert.spy(s).was.called_less_than(n)` | it was called less than `n` times |
+| `assert.spy(s).was.called_with(...)` | at least one call had exactly these arguments |
+| `assert.spy(s).has.returned_with(...)` | at least one call returned exactly these values |
+
+Tables are compared by their content. The spy keeps a copy of each argument from the time of the call, so later changes make no difference. If a method changes its own object, the copy differs from the object, and only [`match.is_ref`](#matchers) finds the call:
+
+```lua
+local counter = { n = 0 }
+function counter:add(i) self.n = self.n + i end
+
+spy.on(counter, "add")
+counter:add(2)
+assert.spy(counter.add).was.called_with(match.is_ref(counter), 2)
+```
+
+A spy has these functions and fields:
+
+| Name | Meaning |
+| --- | --- |
+| `s:revert()` | Puts the original function back. After `spy.new` there is nothing to put back. |
+| `s:clear()` | Forgets all recorded calls |
+| `s.calls` | The calls in their order. `s.calls[1].vals` are the arguments of the first call, with their number in the field `n`. |
+| `s.returnvals` | The returned values, in the same form |
+
+### Stubs
+
+A stub is a spy that does not call the original function. So a test runs without the network, the clock or a device:
+
+```lua
+local sensor = {}
+function sensor.read(channel) error("no device") end
+
+stub(sensor, "read").returns(20.5)
+assert.are.equal(20.5, sensor.read(1))
+assert.stub(sensor.read).was.called_with(1)
+
+sensor.read:revert()
+```
+
+A stub made by `stub(table, key, ...)` returns the values after `key`. If there is exactly one value and it is a function, the stub calls it with the arguments. `stub()` creates a stub that belongs to no table. These functions change what a stub does, each of them returns the stub:
+
+| Function | Effect |
+| --- | --- |
+| `s.returns(...)`, `s.by_default.returns(...)` | The stub returns these values. |
+| `s.invokes(func)`, `s.by_default.invokes(func)` | The stub calls `func` with the arguments. |
+| `s.on_call_with(...).returns(...)` | It returns these values if the arguments match. |
+| `s.on_call_with(...).invokes(func)` | It calls `func` if the arguments match. |
+
+```lua
+local sensor = { read = function() end }
+
+local s = stub(sensor, "read")
+s.by_default.returns(0)
+s.on_call_with(1).returns(20.5)
+s.on_call_with(match.is_string()).invokes(function(name) return #name end)
+
+print(sensor.read(1), sensor.read(2), sensor.read("abc"))     --> 20.5	0	3
+```
+
+If several `on_call_with` match, the first one counts.
+
+### Mocks
+
+`mock(table)` replaces all functions in a table and in the tables inside it by spies. `mock(table, true)` replaces them by stubs. `mock.clear(table)` forgets the calls, `mock.revert(table)` puts the original functions back:
+
+```lua
+local mail = {
+   send = function() error("no network") end,
+   folder = { open = function() error("no network") end }
+}
+
+mock(mail, true)
+mail.send("anna@example.com")
+mail.folder.open("inbox")
+assert.stub(mail.send).was.called(1)
+assert.stub(mail.folder.open).was.called_with("inbox")
+
+mock.revert(mail)
+```
+
+### Snapshots
+
+busted does not put the original functions back after a test. A snapshot does this for all spies and stubs at once. `assert:snapshot()` remembers the state, and its method `revert` restores spies, stubs, [parameters](#parameters) and [formatters](#own-formatters). It works backwards, so also a function that was replaced several times is the original one again:
+
+```lua
+describe("a module", function()
+   local snapshot
+
+   before_each(function() snapshot = assert:snapshot() end)
+   after_each(function() snapshot:revert() end)
+
+   it("works without the clock", function()
+      stub(os, "time").returns(0)
+      assert.are.equal(0, os.time())
+   end)
+
+   it("has the clock again", function()
+      assert.is_true(os.time() > 0)
+   end)
+end)
+```
+
+## Matchers
+
+A matcher takes the place of an argument that is not known exactly. It works in `called_with`, `returned_with` and `on_call_with`, but only for a whole argument, not inside a table, and not in `same`:
+
+```lua
+local s = spy.new(function() end)
+s("report.txt", 42, { 1, 2 })
+
+assert.spy(s).was.called_with("report.txt", match._, match._)
+assert.spy(s).was.called_with(match.matches("%.txt$"), match.is_number(), match.is_table())
+assert.spy(s).was.called_with(match.is_not_nil(), match.is_near(40, 5), match._)
+```
+
+| Matcher | Matches |
+| --- | --- |
+| `match._` | any value |
+| `match.is_true()`, `match.is_false()` | `true` or `false` |
+| `match.is_truthy()`, `match.is_falsy()` | see [the assertions](#type-and-truth-of-a-value) |
+| `match.is_nil()`, `match.is_boolean()`, `match.is_number()`,<br>`match.is_string()`, `match.is_table()`, `match.is_function()`,<br>`match.is_userdata()`, `match.is_thread()` | a value of this type |
+| `match.is_equal(value)`, `match.equals(value)` | an equal value, compared with `==` |
+| `match.is_same(value)` | an equal value, or a table with the same content |
+| `match.is_ref(object)` | this object itself, not a copy |
+| `match.is_near(number, tolerance)` | a number that differs by `tolerance` at most |
+| `match.matches(pattern [, init [, plain]])`, `match.has_match(pattern)` | a string or number that contains the pattern |
+| `match.is_unique([deep])` | a table in which no value occurs twice |
+| `match.all_of(m1, m2, ...)` | what all of these matchers match |
+| `match.any_of(m1, m2, ...)` | what at least one of them matches |
+| `match.none_of(m1, m2, ...)` | what none of them matches |
+
+`not` works here, too: `match.is_not_nil()`.
+
+## Extensions
+
+### Own assertions
+
+An assertion is a function that takes the state and the list of arguments, and returns whether it is fulfilled. `assert:register` adds it, with the keys of two messages for the module `say`, one for the assertion and one for its opposite. Each `%s` in a message stands for an argument:
+
+```lua
+local say = require "say"
+
+local function has_property(state, arguments)
+   local name, object = arguments[1], arguments[2]
+   return object[name] ~= nil
+end
+
+say:set("assertion.has_property.positive", "Expected property %s in:\n%s")
+say:set("assertion.has_property.negative", "Expected no property %s in:\n%s")
+assert:register("assertion", "has_property", has_property,
+                "assertion.has_property.positive",
+                "assertion.has_property.negative")
+
+assert.has_property("name", { name = "Anna" })
+assert.not_has_property("age", { name = "Anna" })
+```
+
+- `arguments.n` is the number of arguments, which can be `nil`.
+- The function can return a list as second result. These are the results of the assertion.
+- The name can have several words, joined by underscores. If its end is the name of an assertion, too, such as `string` in `json_string`, the longest name counts.
+- The words of the name must stay together. `assert.not_has_property` works, `assert.has_no.property` does not. A name without `has` or `is` avoids this.
+
+### Own matchers
+
+The function of a matcher returns a second function, which gets the value and returns whether it matches:
+
+```lua
+assert:register("matcher", "even", function(state, arguments)
+   return function(value) return value % 2 == 0 end
+end)
+
+local s = spy.new(function() end)
+s(8)
+assert.spy(s).was.called_with(match.is_even())
+```
+
+### Modifiers
+
+Modifiers are the words before the name of an assertion. The kind `"modifier"` of `assert:register` adds a new one.
+
+| Modifier | Effect |
+| --- | --- |
+| `a`, `an`, `are`, `does`, `has`, `is`, `the`, `was` | None, they only make the line readable |
+| `not`, `no` | The opposite. Two of them cancel each other out. |
+| `message(text)` | Sets the [message](#own-messages) |
+| `array(list)` | Sets the table for `holes` |
+| `spy(s)`, `stub(s)` | Set the spy or stub for the assertions about calls |
+
+## Output
+
+### Parameters
+
+`assert:set_parameter(name, value)` changes how tables are shown:
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `TableFormatLevel` | `3` | Depth of the tables that are shown, deeper ones are `{ ... more }`. `-1` shows everything. |
+| `TableFormatShowRecursion` | `false` | With `true`, a table inside itself is shown as `{ ... recursive }`. Necessary if `TableFormatLevel` is `-1` and tables contain themselves, otherwise the output does not end. |
+| `TableErrorHighlightCharacter` | `"*"` | Mark for the way to the difference |
+| `TableErrorHighlightColor` | `"red"` or `"none"` | Color of this mark, a name of the module `term`. `"none"` if the output does not go to a terminal. |
+
+### Own formatters
+
+A formatter is a function that takes a value and returns its text, or `nil` if it does not know the value. The newest formatter is asked first:
+
+```lua
+local function formatDate(value)
+   if type(value) == "table" and value.year then
+      return ("(date) %d-%02d-%02d"):format(value.year, value.month, value.day)
+   end
+end
+
+assert:add_formatter(formatDate)
+print(assert:format({ { year = 2026, month = 5, day = 1 } })[1])     --> (date) 2026-05-01
+assert:remove_formatter(formatDate)
+```
+
+`luassert.formatters.binarystring` is a formatter for binary data. It shows all strings as a table of bytes:
+
+```lua
+local binary = require "luassert.formatters.binarystring"
+
+assert:add_formatter(binary)
+print(assert:format({ "RIFF\4\0" })[1])
+assert:remove_formatter(binary)
+```
+
+### Languages
+
+The messages are in English. After `require "luassert.languages.de"` they are in German. The option `--lang` of busted alone does not change them. There are `ar` (Arabic), `de` (German), `en` (English), `fr` (French), `id` (Indonesian), `is` (Icelandic), `ja` (Japanese), `ko` (Korean), `nl` (Dutch), `ru` (Russian), `ua` (Ukrainian) and `zh` (Chinese). Some of them lack a part of the messages, these are then in English.
+
+The language counts for all modules that use `say`, see [`say:set_namespace`](https://github.com/OneLuaPro/say).
+
+## Functions of the module
+
+| Function | Meaning |
+| --- | --- |
+| `assert:register(kind, name, func [, positive, negative])` | Adds an assertion, a matcher or a modifier. `kind` is `"assertion"`, `"matcher"` or `"modifier"`. `positive` and `negative` are the keys of the messages, only for assertions. |
+| `assert:unregister(kind, name)` | Removes it |
+| `assert:snapshot()` | Returns a [snapshot](#snapshots) |
+| `assert:set_parameter(name, value)` | Sets a [parameter](#parameters), also one for own formatters |
+| `assert:get_parameter(name)` | Returns the value of a parameter, or `nil` |
+| `assert:add_formatter(func)` | Adds a [formatter](#own-formatters) |
+| `assert:remove_formatter(func)` | Removes a formatter |
+| `assert:format(list)` | Replaces the values in the list by their texts and returns the list. The field `n` is the number of values, if some of them are `nil`. |
+| `assert:level(n)` | Level for [assert as a function](#assert-as-a-function) |
+| `assert:get_level(level)` | The number in the result of `assert:level`, or `nil` for any other value |
+
+## Differences to the original module
+
+OneLuaPro corrects some errors of version @LUASSERT_VERSION@. Tests that also run with a module from another source should not rely on this:
+
+- A snapshot restores a function that was replaced several times. With the original module it stays replaced.
+- Integers above 2^53 are shown exactly.
+- `mock.clear` and `mock.revert` also work for tables that contain themselves.
+- `assert(value)` returns exactly its arguments. The original module always returns at least three values.
+- Names of own assertions can have three and more words with any ending.
+- `assert:remove_formatter` leaves the formatters of older snapshots alone.
+- `error_matches` with `nil` as pattern is allowed. It is fulfilled by `error(nil)`, also in Lua 5.5, which turns the missing error object into a string.
+
+## Credits and license
+
+luassert was written by Olivine Labs and is maintained by the project [lunarmodules](https://github.com/lunarmodules). It is covered by the MIT license.

@@ -39,7 +39,7 @@
 # Available architectures (-A ...) are: Win32, x64, ARM, ARM64
 #
 # Note: As luassert does not comprise any files to be compiled and linked (just
-# files to be installed properly) the mention of architecture or config is
+# luassert.html is created by Pandoc) the mention of architecture or config is
 # somewhat arbitrary.
 
 # ------------------------------------------------------------------------------
@@ -80,8 +80,6 @@ project(luassert C)
 # ------------------------------------------------------------------------------
 # Other settings
 set(CMAKE_VERBOSE_MAKEFILE OFF)
-# luassert has nothing to build, only some files to install
-set(CMAKE_SKIP_INSTALL_ALL_DEPENDENCY TRUE)
 
 # ------------------------------------------------------------------------------
 # Setup GNU-alike installatin directories
@@ -97,6 +95,52 @@ set(INSTALL_TOP_LDIR
   ${INSTALL_DATAROOTDIR}/lua/${liblua_VERSION_MAJOR}.${liblua_VERSION_MINOR})
 
 # ------------------------------------------------------------------------------
-# Install luassert files and docs
+# Install luassert files
 install(DIRECTORY src/ DESTINATION ${INSTALL_TOP_LDIR}/luassert)
-install(FILES README.html DESTINATION ${INSTALL_DOCDIR})
+
+# ------------------------------------------------------------------------------
+# Create luassert.html from doc/luassert.md.in and install it. The version number
+# comes from src/init.lua. The filter doc/luassert.lua compares the page with the
+# source code.
+find_program(PANDOC_EXECUTABLE pandoc DOC "Path to pandoc executable")
+if(NOT PANDOC_EXECUTABLE)
+  if(WIN32)
+    message(FATAL_ERROR "Pandoc not found, it is needed to create luassert.html.")
+  endif()
+  message(STATUS "Pandoc not found, luassert.html is not created.")
+  return()
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/init.lua)
+file(STRINGS src/init.lua LUASSERT_VERSION REGEX "_VERSION +=")
+if(NOT LUASSERT_VERSION MATCHES "\"Luassert ([0-9.]+)\"")
+  message(FATAL_ERROR "Unable to find the version in src/init.lua.")
+endif()
+set(LUASSERT_VERSION "${CMAKE_MATCH_1}")
+set(DOC_SOURCE "${PROJECT_BINARY_DIR}/luassert.md")
+configure_file(doc/luassert.md.in "${DOC_SOURCE}" @ONLY)
+set(DOC_HTML "${PROJECT_BINARY_DIR}/luassert.html")
+file(GLOB DOC_SOURCES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
+  src/*.lua src/formatters/*.lua src/matchers/*.lua)
+file(GLOB DOC_LANGUAGES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/src/languages"
+  CONFIGURE_DEPENDS src/languages/*.lua)
+list(TRANSFORM DOC_LANGUAGES REPLACE "\\.lua$" "")
+list(JOIN DOC_SOURCES " " DOC_SOURCES_TEXT)
+list(JOIN DOC_LANGUAGES " " DOC_LANGUAGES_TEXT)
+add_custom_command(
+  OUTPUT "${DOC_HTML}"
+  COMMAND ${PANDOC_EXECUTABLE} "${DOC_SOURCE}" -f gfm -t html5 -s
+  --metadata title=luassert --metadata lang=en
+  "--metadata=date:Version ${LUASSERT_VERSION}"
+  "--metadata=sources:${DOC_SOURCES_TEXT}"
+  "--metadata=languages:${DOC_LANGUAGES_TEXT}"
+  --lua-filter doc/luassert.lua --shift-heading-level-by=-1
+  --toc --toc-depth=2
+  --embed-resources --css doc/luassert.css -o "${DOC_HTML}"
+  DEPENDS "${DOC_SOURCE}" ${DOC_SOURCES} CMakeLists.txt
+  doc/luassert.lua doc/luassert.css
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  COMMENT "Converting luassert.md to luassert.html"
+  VERBATIM
+)
+add_custom_target(luassert_doc ALL DEPENDS "${DOC_HTML}")
+install(FILES "${DOC_HTML}" DESTINATION ${INSTALL_DOCDIR})
